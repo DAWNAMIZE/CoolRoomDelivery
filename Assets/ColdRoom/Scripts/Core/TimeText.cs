@@ -52,6 +52,17 @@ namespace ColdRoom.Core
             return LagosTime.ToLagos(utc).ToString("dd MMM", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>Full Lagos timestamp with the West Africa Time label, e.g. "Mon 1 Dec · 14:32 WAT".</summary>
+        public static string Stamp(string iso)
+        {
+            if (!TryParse(iso, out DateTime utc))
+            {
+                return string.Empty;
+            }
+
+            return LagosTime.Format(utc) + " WAT";
+        }
+
         private static bool TryParse(string iso, out DateTime utc)
         {
             if (DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime parsed))

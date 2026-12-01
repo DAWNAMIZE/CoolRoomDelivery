@@ -127,7 +127,7 @@ namespace ColdRoom.App.Screens
             _host.Clear();
 
             List<Order> active = _orders
-                .Where(o => o.Status != OrderStatus.Received)
+                .Where(o => o.Status != OrderStatus.Received && o.Status != OrderStatus.Cancelled)
                 .ToList();
 
             if (active.Count == 0)

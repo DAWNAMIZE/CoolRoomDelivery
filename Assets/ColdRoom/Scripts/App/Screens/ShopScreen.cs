@@ -23,6 +23,8 @@ namespace ColdRoom.App.Screens
         private readonly List<Product> _allProducts = new();
         private readonly List<PickupStation> _stations = new();
         private readonly List<(ProductCategory? Category, VisualElement Tile, Label Count)> _categoryTiles = new();
+        private readonly Dictionary<string, int> _cartQty = new();
+        private readonly List<(Product Product, Label Count, Button Add)> _cartControls = new();
 
         private VisualElement _catalogHost;
         private Label _catalogNote;
@@ -32,7 +34,7 @@ namespace ColdRoom.App.Screens
         private Label _coldPickupValue;
         private ProductCategory? _filter;
         private bool _loading;
-        private bool _loaded;
+        private bool _adding;
         private int _requestId;
 
         protected override void Build(VisualElement root)
@@ -46,7 +48,7 @@ namespace ColdRoom.App.Screens
 
         public override void OnShow()
         {
-            if (!_loaded && !_loading)
+            if (!_loading)
             {
                 _ = LoadAsync();
             }
@@ -255,7 +257,8 @@ namespace ColdRoom.App.Screens
                 Task<IReadOnlyList<Product>> filteredTask = Shell.Api.GetProducts(_filter);
                 Task<IReadOnlyList<Product>> allTask = Shell.Api.GetProducts();
                 Task<IReadOnlyList<PickupStation>> stationsTask = Shell.Api.GetStations();
-                await Task.WhenAll(filteredTask, allTask, stationsTask);
+                Task<IReadOnlyList<CartLine>> cartTask = Shell.Api.GetCart();
+                await Task.WhenAll(filteredTask, allTask, stationsTask, cartTask);
                 if (request != _requestId)
                 {
                     return;
@@ -267,8 +270,8 @@ namespace ColdRoom.App.Screens
                 _allProducts.AddRange(allTask.Result);
                 _stations.Clear();
                 _stations.AddRange(stationsTask.Result);
+                ApplyCart(cartTask.Result);
 
-                _loaded = true;
                 UpdateHero();
                 UpdateCategoryCounts();
                 RenderCatalog();
@@ -343,6 +346,7 @@ namespace ColdRoom.App.Screens
             }
 
             var grid = Ui.Row("grid", "grid-3", "product-grid");
+            _cartControls.Clear();
             foreach (Product product in _products)
             {
                 grid.Add(ProductCard(product));
@@ -351,7 +355,7 @@ namespace ColdRoom.App.Screens
             _catalogHost.Add(grid);
         }
 
-        private static VisualElement ProductCard(Product product)
+        private VisualElement ProductCard(Product product)
         {
             var card = Ui.Col("card", "product-card");
 
@@ -376,11 +380,120 @@ namespace ColdRoom.App.Screens
             meta.Add(Ui.Pill(product.RecommendedUrgency.ToString(), UrgencyClass(product.RecommendedUrgency)));
             card.Add(meta);
 
+            var actions = Ui.Row("product-actions");
+            var count = Ui.Text(string.Empty, "product-cart-qty");
+            bool soldOut = product.StockQty <= 0;
+            var add = Ui.Button(
+                soldOut ? "Out of stock" : "Add to cart",
+                () => _ = AddToCartAsync(product),
+                "btn", "btn-secondary", "product-add");
+            add.SetEnabled(!soldOut);
+            actions.Add(count);
+            actions.Add(Ui.Spacer());
+            actions.Add(add);
+            card.Add(actions);
+
             card.Add(Ui.Text(
                 product.IsPerishable ? "Keep cold \u00B7 best within 48 hours" : "Chilled \u00B7 check at pickup",
                 "product-foot"));
 
+            _cartControls.Add((product, count, add));
+            UpdateCartControl(product, count, add);
             return card;
+        }
+
+        private async Task AddToCartAsync(Product product)
+        {
+            if (_adding)
+            {
+                return;
+            }
+
+            _cartQty.TryGetValue(product.Id, out int qty);
+            if (product.StockQty <= 0 || qty >= product.StockQty)
+            {
+                Shell.ShowToast($"Only {product.StockQty} {product.Unit} of {product.Name} left.");
+                return;
+            }
+
+            _adding = true;
+            UpdateCartControls();
+
+            try
+            {
+                var lines = _cartQty
+                    .Where(pair => pair.Value > 0)
+                    .Select(pair => new CartLine { ProductId = pair.Key, Qty = pair.Value })
+                    .ToList();
+
+                CartLine existing = lines.FirstOrDefault(line => line.ProductId == product.Id);
+                if (existing == null)
+                {
+                    lines.Add(new CartLine { ProductId = product.Id, Qty = 1 });
+                }
+                else
+                {
+                    existing.Qty += 1;
+                }
+
+                IReadOnlyList<CartLine> saved = await Shell.Api.UpdateCart(lines);
+                ApplyCart(saved);
+                Shell.ShowToast($"{product.Name} added \u00B7 {CartCount()} in cart");
+            }
+            catch (ApiException exception)
+            {
+                Shell.ShowToast(exception.Message);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"[ColdRoom] Add to cart failed: {exception.Message}");
+                Shell.ShowToast("Could not update your cart. Try again.");
+            }
+            finally
+            {
+                _adding = false;
+                UpdateCartControls();
+            }
+        }
+
+        private void ApplyCart(IReadOnlyList<CartLine> lines)
+        {
+            _cartQty.Clear();
+            if (lines != null)
+            {
+                foreach (CartLine line in lines)
+                {
+                    if (line != null && !string.IsNullOrEmpty(line.ProductId))
+                    {
+                        _cartQty[line.ProductId] = line.Qty;
+                    }
+                }
+            }
+
+            UpdateCartControls();
+        }
+
+        private void UpdateCartControls()
+        {
+            foreach (var entry in _cartControls)
+            {
+                UpdateCartControl(entry.Product, entry.Count, entry.Add);
+            }
+        }
+
+        private void UpdateCartControl(Product product, Label count, Button add)
+        {
+            _cartQty.TryGetValue(product.Id, out int qty);
+            count.text = qty > 0 ? $"{qty} in cart" : "Not in cart";
+
+            bool soldOut = product.StockQty <= 0;
+            add.text = soldOut ? "Out of stock" : qty >= product.StockQty ? "Max in cart" : qty > 0 ? "Add another" : "Add to cart";
+            add.SetEnabled(!_adding && !soldOut && qty < product.StockQty);
+        }
+
+        private int CartCount()
+        {
+            return _cartQty.Values.Sum();
         }
 
         private static string UrgencyClass(OrderUrgency urgency)

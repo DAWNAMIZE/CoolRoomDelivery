@@ -25,6 +25,7 @@ namespace ColdRoom.Api
         Task<IReadOnlyList<Order>> GetOrders();
         Task<Order> GetOrder(string orderId);
         Task<Order> TransitionOrder(string orderId, OrderStatus status, string riderId = null);
+        Task<Order> CancelOrder(string orderId);
         Task<Order> ConfirmReceipt(string orderId);
 
         Task<StorageRequest> CreateStorageRequest(string description, double estimatedKg);

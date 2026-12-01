@@ -32,6 +32,7 @@ namespace ColdRoom.Api
         public Task<IReadOnlyList<Order>> GetOrders() => NotReady<IReadOnlyList<Order>>();
         public Task<Order> GetOrder(string orderId) => NotReady<Order>();
         public Task<Order> TransitionOrder(string orderId, OrderStatus status, string riderId = null) => NotReady<Order>();
+        public Task<Order> CancelOrder(string orderId) => NotReady<Order>();
         public Task<Order> ConfirmReceipt(string orderId) => NotReady<Order>();
         public Task<StorageRequest> CreateStorageRequest(string description, double estimatedKg) => NotReady<StorageRequest>();
         public Task<IReadOnlyList<StorageRequest>> GetStorageRequests() => NotReady<IReadOnlyList<StorageRequest>>();

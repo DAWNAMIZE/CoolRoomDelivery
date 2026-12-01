@@ -24,7 +24,8 @@ namespace ColdRoom.Core.Models
         AssignedToRider,
         InTransit,
         ArrivedAtPickup,
-        Received
+        Received,
+        Cancelled
     }
 
     public enum StorageStatus

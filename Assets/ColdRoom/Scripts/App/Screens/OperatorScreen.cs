@@ -153,7 +153,7 @@ namespace ColdRoom.App.Screens
         private void Render()
         {
             List<Order> active = _orders
-                .Where(o => o.Status != OrderStatus.Received)
+                .Where(o => o.Status != OrderStatus.Received && o.Status != OrderStatus.Cancelled)
                 .ToList();
 
             _metricsHost.Clear();

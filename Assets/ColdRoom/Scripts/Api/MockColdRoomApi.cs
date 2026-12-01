@@ -169,6 +169,11 @@ namespace ColdRoom.Api
             return RunAsync(() => TransitionOrderInternal(orderId, status, riderId));
         }
 
+        public Task<Order> CancelOrder(string orderId)
+        {
+            return RunAsync(() => CancelOrderInternal(orderId));
+        }
+
         public Task<Order> ConfirmReceipt(string orderId)
         {
             return RunAsync(() =>
@@ -565,6 +570,42 @@ namespace ColdRoom.Api
             }
 
             order.Status = status;
+            order.UpdatedAt = NowIso();
+            Save();
+            return order;
+        }
+
+        private Order CancelOrderInternal(string orderId)
+        {
+            User user = RequireUser();
+            Order order = FindOrder(orderId);
+
+            bool isOwner = user.Role == UserRole.Customer && order.CustomerId == user.Id;
+            bool isOperator = user.Role == UserRole.Operator;
+            if (!isOwner && !isOperator)
+            {
+                throw Fail(ApiErrorCodes.Unauthorized, "You cannot cancel this order.");
+            }
+
+            if (order.Status != OrderStatus.Placed && order.Status != OrderStatus.Confirmed)
+            {
+                throw Fail(ApiErrorCodes.IllegalTransition,
+                    $"Order {order.PublicCode} can no longer be cancelled once packing starts.");
+            }
+
+            if (order.Lines != null)
+            {
+                foreach (OrderLine line in order.Lines)
+                {
+                    Product product = _db.Products.FirstOrDefault(p => p.Id == line.ProductId);
+                    if (product != null)
+                    {
+                        product.StockQty += line.Qty;
+                    }
+                }
+            }
+
+            order.Status = OrderStatus.Cancelled;
             order.UpdatedAt = NowIso();
             Save();
             return order;
