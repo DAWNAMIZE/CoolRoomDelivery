@@ -223,6 +223,7 @@ namespace ColdRoom.Api
                 {
                     Id = NewId("sr"),
                     CustomerId = user.Id,
+                    CustomerName = user.FullName,
                     Description = trimmed,
                     EstimatedKg = estimatedKg,
                     Status = StorageStatus.Requested,
@@ -247,7 +248,21 @@ namespace ColdRoom.Api
                     _ => Array.Empty<StorageRequest>()
                 };
 
-                return query.OrderByDescending(r => r.CreatedAt, StringComparer.Ordinal).ToList();
+                List<StorageRequest> requests = query
+                    .OrderByDescending(r => r.CreatedAt, StringComparer.Ordinal)
+                    .ToList();
+
+                // Older records predate the denormalized name, so fill it in on read.
+                foreach (StorageRequest request in requests)
+                {
+                    if (string.IsNullOrWhiteSpace(request.CustomerName))
+                    {
+                        request.CustomerName = _db.Users
+                            .FirstOrDefault(u => u.Id == request.CustomerId)?.FullName ?? "Customer";
+                    }
+                }
+
+                return requests;
             });
         }
 

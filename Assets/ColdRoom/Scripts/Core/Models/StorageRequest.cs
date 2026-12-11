@@ -4,6 +4,7 @@ namespace ColdRoom.Core.Models
     {
         public string Id { get; set; }
         public string CustomerId { get; set; }
+        public string CustomerName { get; set; }
         public string Description { get; set; }
         public double EstimatedKg { get; set; }
         public StorageStatus Status { get; set; }

@@ -1347,6 +1347,29 @@
     white-space: normal;
 }
 
+.storage-host {
+    flex-direction: column;
+}
+
+.storage-goods {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: #DFF1F7;
+    margin-top: 9px;
+    white-space: normal;
+}
+
+.storage-note {
+    font-size: 10px;
+    color: #7F9CAB;
+    margin-top: 10px;
+    white-space: normal;
+}
+
+.storage-card .auth-error {
+    margin-top: 0;
+}
+
 .station-row {
     flex-direction: row;
     align-items: flex-start;
@@ -3056,6 +3079,135 @@
 .orders-footer .btn {
     height: 32px;
     font-size: 9px;
+}
+
+/* ---------- Receipt confirmation ---------- */
+
+.confirm-panel {
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: rgba(111, 231, 215, 0.28);
+    background-color: rgba(111, 231, 215, 0.045);
+}
+
+.confirm-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: #E9F6FB;
+    margin-top: 4px;
+}
+
+.confirm-copy {
+    font-size: 10px;
+    color: #8BA6B4;
+    margin-top: 5px;
+    white-space: normal;
+}
+
+.confirm-actions {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 11px;
+}
+
+.confirm-actions .btn {
+    margin-right: 8px;
+}
+
+.receipt-manual {
+    flex-direction: row;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.receipt-input {
+    flex-grow: 1;
+    flex-basis: 220px;
+    min-width: 190px;
+    margin-right: 8px;
+    margin-bottom: 0;
+}
+
+.receipt-confirm {
+    height: 38px;
+}
+
+.receipt-note {
+    font-size: 9px;
+    color: #6F8C9B;
+    margin-top: 8px;
+    white-space: normal;
+}
+
+.receipt-error {
+    font-size: 10px;
+    color: #FFAD8E;
+    margin-top: 8px;
+    white-space: normal;
+}
+
+/* ---------- Rider pickup barcode ---------- */
+
+.pickup-pass {
+    margin-top: 15px;
+    padding-top: 14px;
+    border-top-width: 1px;
+    border-top-color: #142A37;
+}
+
+.pickup-title {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: #E9F6FB;
+    margin-top: 4px;
+}
+
+.pickup-code {
+    font-size: 22px;
+    -unity-font-style: bold;
+    color: #8FF3E6;
+    letter-spacing: 2px;
+    margin-top: 3px;
+}
+
+.pickup-frame {
+    margin-top: 10px;
+    margin-bottom: 0;
+}
+
+.pickup-label {
+    font-size: 8px;
+    letter-spacing: 1.4px;
+    color: #6F8C9B;
+    -unity-font-style: bold;
+    margin-top: 9px;
+}
+
+.pickup-payload {
+    font-size: 11px;
+    color: #D5EAF2;
+    margin-top: 3px;
+    white-space: normal;
+}
+
+.compact .confirm-actions .btn {
+    flex-grow: 1;
+    margin-right: 6px;
+}
+
+.compact .receipt-input {
+    flex-basis: 100%;
+    min-width: 100%;
+    margin-right: 0;
+}
+
+.compact .receipt-confirm {
+    width: 100%;
+    margin-top: 8px;
 }
 
 .pill-cancelled {

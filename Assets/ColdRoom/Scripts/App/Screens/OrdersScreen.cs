@@ -32,6 +32,9 @@ namespace ColdRoom.App.Screens
 
         private readonly List<Order> _orders = new();
         private readonly List<PickupStation> _stations = new();
+        private readonly Dictionary<string, string> _receiptCodes = new();
+        private readonly Dictionary<string, string> _receiptErrors = new();
+        private readonly Dictionary<string, Label> _receiptErrorLabels = new();
 
         private VisualElement _ordersHost;
         private Label _countPill;
@@ -39,6 +42,7 @@ namespace ColdRoom.App.Screens
         private string _loadError;
         private bool _loaded;
         private string _cancellingId;
+        private string _confirmingId;
         private int _requestId;
 
         protected override void Build(VisualElement root)
@@ -124,6 +128,7 @@ namespace ColdRoom.App.Screens
             _countPill.text = _orders.Count == 1 ? "1 order" : $"{_orders.Count} orders";
             _syncedNote.text = "Lagos time \u00B7 " + LagosTime.Clock + " WAT";
 
+            _receiptErrorLabels.Clear();
             _ordersHost.Clear();
 
             if (_loadError != null)
@@ -206,6 +211,12 @@ namespace ColdRoom.App.Screens
             }
 
             card.Add(foot);
+
+            if (order.Status == OrderStatus.ArrivedAtPickup)
+            {
+                card.Add(ReceiptPanel(order));
+            }
+
             return card;
         }
 
@@ -250,6 +261,215 @@ namespace ColdRoom.App.Screens
         private static bool CanCancel(OrderStatus status)
         {
             return status == OrderStatus.Placed || status == OrderStatus.Confirmed;
+        }
+
+        private VisualElement ReceiptPanel(Order order)
+        {
+            bool supported = BarcodeScanner.IsSupported;
+            bool busy = _confirmingId != null;
+
+            var panel = Ui.Col("confirm-panel");
+            panel.Add(Ui.Text("PICKUP CONFIRMATION", "card-kicker"));
+            panel.Add(Ui.Text("Confirm receipt", "confirm-title"));
+            panel.Add(Ui.Text(
+                "Scan the rider's barcode or type the code shown on their screen. Only this order's code is accepted.",
+                "confirm-copy"));
+
+            var actions = Ui.Row("confirm-actions", "wrap");
+            var scan = Ui.Button(
+                supported ? "Scan barcode" : "Scan barcode (WebGL only)",
+                () => StartReceiptScan(order),
+                "btn", "btn-primary", "confirm-scan");
+            scan.SetEnabled(supported && !busy);
+            actions.Add(scan);
+
+            var simulate = Ui.Button(
+                "Simulate scan",
+                () => ValidateReceiptCode(order, BarcodeScanner.PayloadFor(order.Id, order.PublicCode)),
+                "btn", "btn-secondary", "confirm-simulate");
+            simulate.SetEnabled(!busy);
+            actions.Add(simulate);
+            panel.Add(actions);
+
+            if (!supported)
+            {
+                panel.Add(Ui.Text(
+                    "Camera scanning needs a WebGL build. Use the code field or Simulate scan in the Editor.",
+                    "receipt-note"));
+            }
+
+            var manual = Ui.Row("receipt-manual", "wrap");
+            var input = new TextField("Receipt code")
+            {
+                value = _receiptCodes.TryGetValue(order.Id, out string saved) ? saved : string.Empty
+            };
+            input.AddToClassList("auth-input");
+            input.AddToClassList("receipt-input");
+            input.textEdition.placeholder = "CR-XXXX or CR|order|CR-XXXX";
+            input.SetEnabled(!busy);
+            input.RegisterValueChangedCallback(evt =>
+            {
+                _receiptCodes[order.Id] = evt.newValue ?? string.Empty;
+                ClearReceiptError(order.Id);
+            });
+            input.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+                {
+                    ConfirmTypedCode(order, input);
+                    evt.StopPropagation();
+                }
+            }, TrickleDown.TrickleDown);
+            manual.Add(input);
+
+            var confirm = Ui.Button(
+                _confirmingId == order.Id ? "Confirming\u2026" : "Confirm",
+                () => ConfirmTypedCode(order, input),
+                "btn", "btn-primary", "receipt-confirm");
+            confirm.SetEnabled(!busy);
+            manual.Add(confirm);
+            panel.Add(manual);
+
+            string error = _receiptErrors.TryGetValue(order.Id, out string message) ? message : string.Empty;
+            var errorLabel = Ui.Text(error, "receipt-error");
+            errorLabel.style.display = string.IsNullOrEmpty(error) ? DisplayStyle.None : DisplayStyle.Flex;
+            _receiptErrorLabels[order.Id] = errorLabel;
+            panel.Add(errorLabel);
+
+            if (_confirmingId == order.Id)
+            {
+                panel.Add(Ui.Text("Checking this code with the order service\u2026", "receipt-note"));
+            }
+
+            return panel;
+        }
+
+        private void StartReceiptScan(Order order)
+        {
+            if (_confirmingId != null)
+            {
+                return;
+            }
+
+            ClearReceiptError(order.Id);
+            if (!BarcodeScanner.Start(
+                    raw => ValidateReceiptCode(order, raw),
+                    () => Shell.ShowToast("Scan cancelled. Nothing was confirmed."),
+                    message => SetReceiptError(order.Id, message)))
+            {
+                SetReceiptError(order.Id, BarcodeScanner.UnavailableReason);
+            }
+        }
+
+        private void ConfirmTypedCode(Order order, TextField input)
+        {
+            if (_confirmingId != null)
+            {
+                return;
+            }
+
+            _receiptCodes[order.Id] = input.value ?? string.Empty;
+            ValidateReceiptCode(order, input.value);
+        }
+
+        private void ValidateReceiptCode(Order order, string raw)
+        {
+            if (_confirmingId != null)
+            {
+                return;
+            }
+
+            string code = (raw ?? string.Empty).Trim();
+            if (!IsReceiptCodeFor(order, code))
+            {
+                SetReceiptError(order.Id,
+                    string.IsNullOrEmpty(code)
+                        ? "Enter the code shown on the rider's screen."
+                        : "That code does not match this order. Check the rider's screen and try again.");
+                return;
+            }
+
+            _ = ConfirmReceiptAsync(order);
+        }
+
+        private static bool IsReceiptCodeFor(Order order, string code)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return false;
+            }
+
+            string trimmed = code.Trim();
+            if (string.Equals(trimmed, order.PublicCode, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            string payload = BarcodeScanner.PayloadFor(order.Id, order.PublicCode);
+            return string.Equals(trimmed, payload, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task ConfirmReceiptAsync(Order order)
+        {
+            if (_confirmingId != null)
+            {
+                return;
+            }
+
+            _confirmingId = order.Id;
+            ClearReceiptError(order.Id);
+            Render();
+
+            try
+            {
+                Order updated = await Shell.Api.ConfirmReceipt(order.Id);
+                int index = _orders.FindIndex(o => o.Id == updated.Id);
+                if (index >= 0)
+                {
+                    _orders[index] = updated;
+                }
+
+                _receiptCodes.Remove(order.Id);
+                _receiptErrors.Remove(order.Id);
+                Shell.ShowToast($"Order {updated.PublicCode} received");
+            }
+            catch (ApiException exception)
+            {
+                Shell.ShowToast(exception.Message);
+                _receiptErrors[order.Id] = exception.Message;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"[ColdRoom] Confirm receipt failed: {exception.Message}");
+                Shell.ShowToast("The receipt could not be confirmed. Try again.");
+            }
+            finally
+            {
+                _confirmingId = null;
+                Render();
+            }
+        }
+
+        private void SetReceiptError(string orderId, string message)
+        {
+            _receiptErrors[orderId] = string.IsNullOrWhiteSpace(message)
+                ? "The receipt could not be confirmed."
+                : message;
+            if (_receiptErrorLabels.TryGetValue(orderId, out Label label))
+            {
+                label.text = _receiptErrors[orderId];
+                label.style.display = DisplayStyle.Flex;
+            }
+        }
+
+        private void ClearReceiptError(string orderId)
+        {
+            _receiptErrors.Remove(orderId);
+            if (_receiptErrorLabels.TryGetValue(orderId, out Label label))
+            {
+                label.text = string.Empty;
+                label.style.display = DisplayStyle.None;
+            }
         }
 
         private static string StatusNote(OrderStatus status)
@@ -312,7 +532,7 @@ namespace ColdRoom.App.Screens
             rules.Add(RuleCard(
                 "RECEIPT",
                 "Two ways to confirm",
-                "Scan the order barcode with the phone camera, or type the six-character short code shown on the rider's screen."));
+                "Scan the order barcode with the phone camera, or type the short code shown on the rider's screen."));
             pipeline.Add(rules);
 
             return pipeline;

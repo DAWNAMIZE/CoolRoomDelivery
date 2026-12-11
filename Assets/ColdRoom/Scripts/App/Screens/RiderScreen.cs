@@ -52,7 +52,7 @@ namespace ColdRoom.App.Screens
             barcode.Add(Ui.Text("PICKUP BARCODE", "card-kicker"));
             barcode.Add(Ui.Text("Present at the station", "card-title"));
             barcode.Add(Ui.Text(
-                "The customer's public order code is the pickup reference. Barcode rendering lands in step 9.",
+                "The customer scans the order code shown on the run card, or types the short code, to confirm receipt.",
                 "card-copy"));
             aside.Add(barcode);
 
@@ -169,8 +169,57 @@ namespace ColdRoom.App.Screens
             body.Add(Ui.Field("Placed", TimeText.Clock(order.CreatedAt), "queue-field"));
             card.Add(body);
 
-            card.Add(Ui.Text("Transit and arrival actions arrive in step 8.", "fine-print"));
+            if (order.Status == OrderStatus.ArrivedAtPickup)
+            {
+                card.Add(PickupBarcode(order));
+            }
+            else
+            {
+                card.Add(Ui.Text(
+                    "The scannable pickup code appears here when the run reaches Arrived at pickup.",
+                    "fine-print"));
+            }
+
             return card;
+        }
+
+        private static VisualElement PickupBarcode(Order order)
+        {
+            string payload = BarcodeScanner.PayloadFor(order.Id, order.PublicCode);
+
+            var pass = Ui.Col("pickup-pass");
+            pass.Add(Ui.Text("PICKUP BARCODE", "card-kicker"));
+            pass.Add(Ui.Text("Show this at the station", "pickup-title"));
+            pass.Add(Ui.Text(order.PublicCode, "pickup-code"));
+
+            var frame = Ui.Col("barcode-frame", "pickup-frame");
+            var bars = Ui.Row("barcode-bars");
+            int seed = 17;
+            foreach (char character in payload)
+            {
+                seed = unchecked(seed * 31 + character);
+            }
+
+            for (int i = 0; i < 46; i++)
+            {
+                seed = unchecked(seed * 1103515245 + 12345);
+                int width = 1 + ((seed >> 16) & 3);
+                var bar = Ui.El("barcode-bar");
+                bar.style.width = width;
+                bar.style.marginRight = i % 5 == 0 ? 2 : 1;
+                bar.style.flexShrink = 0;
+                bars.Add(bar);
+            }
+
+            frame.Add(bars);
+            pass.Add(frame);
+
+            pass.Add(Ui.Text("FULL SCAN PAYLOAD", "pickup-label"));
+            pass.Add(Ui.Text(payload, "pickup-payload"));
+            pass.Add(Ui.Text(
+                "The customer scans this code or types the short code to confirm receipt.",
+                "fine-print"));
+            return pass;
         }
 
         private string StationName(string stationId)
