@@ -312,6 +312,7 @@ namespace ColdRoom.App.Screens
             {
                 StorageRequest created = await Shell.Api.CreateStorageRequest(description, kg);
                 _requests.Insert(0, created);
+                _loadError = null;
                 _descriptionField.value = string.Empty;
                 _weightField.value = string.Empty;
                 Shell.ShowToast("Storage request sent for approval");
@@ -357,6 +358,7 @@ namespace ColdRoom.App.Screens
                     _requests[index] = updated;
                 }
 
+                _loadError = null;
                 Shell.ShowToast($"Release requested for {Code(updated)}");
             }
             catch (ApiException exception)
